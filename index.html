@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>듀얼 시뮬레이터</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 긴장감 있는 카드 대결, 테이블 위 실물 듀얼 매트처럼
+   IDEA: 펠트 듀얼 매트 위에 놓인 카드 — 존 테두리, 앞/뒷면, 수비 표시 회전
+   PICTURE: 매트 자체가 화면의 주인공, 카드마다 속성색 문장(紋章)
+   COLOUR and TYPE: 옥스블러드 펠트 + 황동 테두리, 마법 청록·함정 자홍 / Do Hyeon + Noto Sans KR
+   LAYOUT: 상대 → 중앙 정보 → 나 → 손패 → 버튼, 모바일 한 열 */
+:root{color-scheme:dark;--bg:#1a0709;--mat:#3a0f15;--mat2:#24080c;--line:#c9a25a;--ink:#f6ead2;--dim:#c4ad8c;--sp:#1f9e89;--tr:#b5367a;--mo:#c99a4a;--hot:#ffcf5a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,.hd{font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-weight:400}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.wrap{max-width:460px;margin:0 auto;padding:10px 10px 24px}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:2px 4px 8px}
+.top h1{font-size:30px;line-height:1.05;margin:0}
+.top small{color:var(--dim);font-size:13px}
+.mat{background:radial-gradient(ellipse at 50% 50%,var(--mat),var(--mat2) 75%);border:2px solid var(--line);border-radius:18px;padding:10px;box-shadow:0 10px 30px #0009,inset 0 0 40px #0006}
+.bar{display:flex;align-items:center;gap:10px;padding:6px 4px}
+.who{font-family:"Do Hyeon",sans-serif;font-size:19px}
+.lp{flex:1;height:10px;border-radius:6px;background:#0005;overflow:hidden;border:1px solid #c9a25a55}
+.lp i{display:block;height:100%;background:linear-gradient(90deg,#e8452c,#ffcf5a);transition:width .5s}
+.lpn{font-family:"Do Hyeon",sans-serif;font-size:22px;min-width:62px;text-align:right;font-variant-numeric:tabular-nums}
+.meta{font-size:13px;color:var(--dim);white-space:nowrap}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:4px 0}
+.z{aspect-ratio:1;border:1.5px dashed #c9a25a66;border-radius:10px;display:grid;place-items:center;position:relative;background:#0002}
+.z.s{aspect-ratio:1.45;border-color:#c9a25a40}
+.z.sel{border:2px solid var(--hot);box-shadow:0 0 14px #ffcf5a88}
+.z.tg{border:2px solid #ff6b5a;box-shadow:0 0 14px #ff6b5a99;animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 4px #ff6b5a44}}
+.mid{display:flex;justify-content:space-between;align-items:center;padding:6px 4px;border-block:1px solid #c9a25a44;margin:4px 0}
+.ph{display:flex;gap:4px}
+.ph span{font-size:13px;padding:2px 9px;border-radius:20px;border:1px solid #c9a25a55;color:var(--dim)}
+.ph span.on{background:var(--line);color:#2a0c10;border-color:var(--line);font-weight:700}
+</style>
+<div class="wrap">
+<div class="top"><h1>듀얼 시뮬레이터</h1><small>오리지널 카드 · CPU 대전</small></div>
+<div class="mat" id="mat">
+ <div class="bar"><span class="who">CPU</span><div class="lp"><i id="lp1"></i></div><span class="lpn" id="lpn1">8000</span></div>
+ <div class="meta" id="m1" style="padding:0 4px"></div>
+ <div class="row" id="s1"></div>
+ <div class="row" id="z1"></div>
+ <div class="mid"><span class="hd" id="tn" style="font-size:18px">턴 1</span><div class="ph" id="ph"></div></div>
+ <div class="row" id="z0"></div>
+ <div class="row" id="s0"></div>
+ <div class="meta" id="m0" style="padding:0 4px"></div>
+ <div class="bar"><span class="who">나</span><div class="lp"><i id="lp0"></i></div><span class="lpn" id="lpn0">8000</span></div>
+</div>
+<style>
+.cd{position:absolute;width:70%;aspect-ratio:.7;border-radius:7px;padding:3px;display:flex;flex-direction:column;background:linear-gradient(160deg,#f3e3bd,#d9b878);color:#2a1408;border:2px solid var(--mo);box-shadow:0 3px 8px #0008;transition:transform .3s}
+.cd.k-s{background:linear-gradient(160deg,#c8efe6,#6cc3b0);border-color:var(--sp)}
+.cd.k-t{background:linear-gradient(160deg,#f6cde2,#d679a8);border-color:var(--tr)}
+.cd .nm{font-size:10px;font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cd .art{flex:1;border-radius:4px;overflow:hidden;margin:2px 0;background:#2a1408}
+.cd .art svg,.cd .art img{width:100%;height:100%;display:block;object-fit:cover}
+.cd .st{font-size:10px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cd .st b{color:#b0150f}
+.cd.def{transform:rotate(90deg)}
+.cd.back{background:repeating-linear-gradient(45deg,#5a1a22 0 6px,#47131a 6px 12px);border-color:var(--line)}
+.cd.back::after{content:"";position:absolute;inset:26%;border:2px solid var(--line);border-radius:50%}
+.z.s .cd{width:46%}
+.hand{display:flex;gap:8px;overflow-x:auto;padding:12px 4px 8px;scroll-snap-type:x proximity}
+.hc{flex:none;width:84px;height:120px;position:relative;scroll-snap-align:start;border:0;background:none;padding:0}
+.hc .cd{width:100%}
+.hc.play .cd{box-shadow:0 0 0 2px var(--hot),0 4px 10px #0009}
+.ctl{display:flex;gap:8px;margin-top:6px}
+.btn{flex:1;min-height:48px;border-radius:12px;border:0;background:var(--line);color:#2a0c10;font-family:"Do Hyeon",sans-serif;font-size:19px}
+.btn.alt{background:#0000;border:1.5px solid var(--line);color:var(--ink)}
+.btn:disabled{opacity:.4}
+.hint{min-height:24px;text-align:center;color:var(--hot);font-size:14px;margin-top:8px}
+details{margin-top:12px;border:1px solid #c9a25a44;border-radius:12px;padding:8px 12px}
+summary{cursor:pointer;color:var(--dim);font-size:14px}
+#log{max-height:180px;overflow:auto;font-size:13px;color:var(--dim);margin-top:6px}
+#log p{margin:2px 0}
+</style>
+<div class="hint" id="hint"></div>
+<div class="hand" id="hand"></div>
+<div class="ctl"><button class="btn alt" id="cancel" hidden>취소</button><button class="btn" id="next">배틀 페이즈로</button></div>
+<details><summary>듀얼 기록 · 규칙</summary>
+<div id="log"></div>
+<p style="font-size:13px;color:var(--dim)">LP 8000으로 시작해 상대 LP를 0으로 만들면 승리, 덱이 떨어져 드로우 못 하면 패배. 일반 소환은 턴마다 1번: 레벨 5·6은 제물 1장, 7 이상은 제물 2장. 수비 표시 몬스터를 공격하면 데미지는 없고, 수비력보다 낮으면 공격한 쪽이 차이만큼 받습니다. 함정은 세트한 다음 턴부터 상대 공격 때 발동할 수 있어요. 선공은 첫 턴에 공격할 수 없습니다.</p>
+</details>
+</div>
+<style>
+.ov{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-end;justify-content:center;z-index:9}
+.ov[hidden]{display:none}
+.sheet{width:100%;max-width:460px;background:#2a0c10;border:2px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));animation:up .2s}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.sh{display:flex;gap:14px;align-items:flex-start}
+.big{position:relative;width:110px;flex:none;aspect-ratio:.7}
+.big .cd{width:100%}
+.big .cd .nm,.big .cd .st{font-size:12px}
+.sheet h2{font-family:"Do Hyeon",sans-serif;font-weight:400;font-size:24px;margin:0 0 4px;line-height:1.1}
+.sheet p{margin:0 0 6px;font-size:14px;color:var(--dim)}
+.opts{display:grid;gap:8px;margin-top:14px}
+.end{position:fixed;inset:0;background:#000c;display:grid;place-items:center;z-index:10;text-align:center}
+.end[hidden]{display:none}
+.end h2{font-family:"Do Hyeon",sans-serif;font-weight:400;font-size:52px;margin:0;color:var(--hot)}
+</style>
+<div class="ov" id="ov" hidden><div class="sheet" id="sheet"></div></div>
+<div class="end" id="end" hidden><div><h2 id="endt"></h2><p id="endp" style="color:var(--dim)"></p><button class="btn" id="again" style="padding:0 30px">다시 하기</button></div></div>
+<script>
+{
+let DB={},LIST={};
+const DEF={"cards": {"w1": {"n": "강철 송곳니 늑대", "k": "m", "lv": 3, "a": 1200, "d": 800, "at": "earth", "tx": "무리 지어 사냥하는 쇳빛 늑대."}, "w2": {"n": "바람칼 검사", "k": "m", "lv": 4, "a": 1700, "d": 1000, "at": "wind", "tx": "칼끝에 돌풍을 싣고 베어 낸다."}, "w3": {"n": "용암 도마뱀", "k": "m", "lv": 4, "a": 1600, "d": 1200, "at": "fire", "tx": "화산 동굴에 사는 불꽃 도마뱀."}, "w4": {"n": "성벽 거북", "k": "m", "lv": 4, "a": 600, "d": 2000, "at": "earth", "tx": "등껍질이 성벽만큼 단단하다."}, "w5": {"n": "별빛 마도사", "k": "m", "lv": 4, "a": 1500, "d": 1500, "at": "light", "tx": "별자리를 읽어 주문을 엮는다."}, "w6": {"n": "그림자 자객", "k": "m", "lv": 3, "a": 1300, "d": 600, "at": "dark", "tx": "어둠 속에서 소리 없이 다가온다."}, "w7": {"n": "물결 창기사", "k": "m", "lv": 4, "a": 1800, "d": 700, "at": "water", "tx": "파도를 타고 돌격하는 기사."}, "w8": {"n": "서리 갑주 기사", "k": "m", "lv": 5, "a": 2200, "d": 1600, "at": "water", "tx": "제물 1장. 얼음 갑옷을 두른 기사."}, "w9": {"n": "폭풍 그리폰", "k": "m", "lv": 6, "a": 2400, "d": 1800, "at": "wind", "tx": "제물 1장. 하늘을 가르는 날개."}, "wa": {"n": "심연의 용왕", "k": "m", "lv": 7, "a": 2800, "d": 2300, "at": "dark", "tx": "제물 2장. 깊은 바다 밑의 군주."}, "wb": {"n": "태양룡 아우렐", "k": "m", "lv": 8, "a": 3000, "d": 2500, "at": "light", "tx": "제물 2장. 새벽을 여는 황금 용."}, "s1": {"n": "치유의 샘", "k": "s", "e": "heal", "tx": "내 LP를 1000 회복한다.", "v": 1000}, "s2": {"n": "불화살", "k": "s", "e": "fire", "tx": "상대에게 800 데미지를 준다.", "v": 800}, "s3": {"n": "낙뢰", "k": "s", "e": "bolt", "tx": "상대 몬스터 1장을 파괴한다."}, "s4": {"n": "보급 마차", "k": "s", "e": "draw", "tx": "덱에서 카드 2장을 드로우한다.", "v": 2}, "s5": {"n": "전투의 함성", "k": "s", "e": "up", "tx": "내 앞면 몬스터 1장의 공격력을 이번 턴 700 올린다.", "v": 700}, "s6": {"n": "대폭풍", "k": "s", "e": "storm", "tx": "상대 마법·함정 존의 카드를 모두 파괴한다."}, "t1": {"n": "반사 방벽", "k": "t", "e": "mirror", "tx": "상대 몬스터가 공격할 때: 그 몬스터를 파괴한다."}, "t2": {"n": "시간 정지", "k": "t", "e": "clock", "tx": "상대 몬스터가 공격할 때: 공격을 무효로 하고 배틀 페이즈를 끝낸다."}}, "deck": {"w1": 2, "w2": 3, "w3": 2, "w4": 2, "w5": 2, "w6": 2, "w7": 2, "w8": 2, "w9": 1, "wa": 1, "wb": 1, "s1": 1, "s2": 2, "s3": 2, "s4": 1, "s5": 1, "s6": 1, "t1": 2, "t2": 1}};
+const COL={fire:['#e8452c','#ffb35a'],water:['#2e86ab','#9fe3f5'],wind:['#2f9f7c','#c6f2c9'],earth:['#9a6533','#e9c58f'],light:['#e0a81b','#fff3b0'],dark:['#4a2f7a','#c9a8ff'],s:['#14705f','#bdf5e6'],t:['#8a2257','#ffc0e0']};
+let U=0,P,T,cur,phase,nd,mode,busy,over;
+const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>'&#'+ch.charCodeAt(0)+';');
+const $=id=>document.getElementById(id),wait=ms=>new Promise(r=>setTimeout(r,ms));
+const h=s=>{let x=7;for(const c of s)x=(x*31+c.charCodeAt(0))>>>0;return x};
+function sigil(c){const[a,b]=COL[c.k==='m'?c.at:c.k],x=h(c.id+c.n),n=3+x%5,r=(x>>3)%60,pts=(R,o)=>Array.from({length:n},(_,i)=>{const t=(i/n)*6.283+o;return(50+R*Math.cos(t)).toFixed(1)+','+(50+R*Math.sin(t)).toFixed(1)}).join(' ');
+ return`<svg viewBox="0 0 100 100"><defs><radialGradient id="g${c.uid}"><stop offset="0" stop-color="${b}"/><stop offset="1" stop-color="${a}"/></radialGradient></defs><rect width="100" height="100" fill="url(#g${c.uid})"/><g transform="rotate(${r} 50 50)" fill="none" stroke="#fff" stroke-opacity=".85"><polygon points="${pts(38,0)}" stroke-width="3"/><polygon points="${pts(24,3.14/n)}" stroke-width="2" fill="${a}" fill-opacity=".6"/></g><circle cx="50" cy="50" r="${6+x%7}" fill="#fff" fill-opacity=".9"/></svg>`}
+function mk(id){return{...DB[id],id,uid:++U,pos:'atk',face:true,st:-1,atkd:false,pc:false,bo:0,setT:-1}}
+function deck(){const d=[];for(const k in LIST)for(let i=0;i<LIST[k];i++)d.push(mk(k));for(let i=d.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]]}return d}
+const atk=c=>c.a+c.bo;
+function cardHTML(c,hide,big){if(hide||!c.face&&!big)return`<div class="cd back${c&&c.pos==='def'?' def':''}"></div>`;
+ const st=c.k==='m'?(c.bo?`<b>${atk(c)}</b>`:c.a)+' / '+c.d:(c.k==='s'?'마법':'함정');
+ return`<div class="cd k-${c.k}${c.pos==='def'&&!big?' def':''}"><div class="nm">${esc(c.n)}</div><div class="art">${c.img?`<img src="${esc(c.img)}" alt="">`:sigil(c)}</div><div class="st">${c.k==='m'?'★'+c.lv+' ':''}${st}</div></div>`}
+function log(t){const p=document.createElement('p');p.textContent=`[${T}] ${t}`;$('log').prepend(p);$('hint').textContent=t}
+function render(){for(const i of[0,1]){const p=P[i];
+ $('z'+i).innerHTML=p.mz.map((c,j)=>`<div class="z${zc(i,'m',j)}" data-p="${i}" data-t="m" data-j="${j}">${c?cardHTML(c,i===1&&!c.face):''}</div>`).join('');
+ $('s'+i).innerHTML=p.sz.map((c,j)=>`<div class="z s${zc(i,'s',j)}" data-p="${i}" data-t="s" data-j="${j}">${c?cardHTML(c,i===1&&!c.face):''}</div>`).join('');
+ $('lp'+i).style.width=Math.max(0,p.lp/80)+'%';$('lpn'+i).textContent=Math.max(0,p.lp);
+ $('m'+i).textContent=`덱 ${p.deck.length} · 묘지 ${p.gy.length}`+(i?` · 손패 ${p.hand.length}`:'')}
+ $('hand').innerHTML=P[0].hand.map((c,j)=>`<button class="hc${cur===0&&phase==='main'&&!busy&&canPlay(c)?' play':''}" data-h="${j}" aria-label="${esc(c.n)}">${cardHTML(c)}</button>`).join('');
+ $('tn').textContent=`턴 ${T} · ${cur?'CPU':'나'}`;
+ $('ph').innerHTML=['메인','배틀','엔드'].map((n,i)=>`<span class="${['main','battle','end'][i]===phase?'on':''}">${n}</span>`).join('');
+ const nb=$('next');nb.disabled=cur!==0||busy||!!mode;nb.textContent=phase==='main'&&T>1?'배틀 페이즈로':'턴 종료';
+ $('cancel').hidden=!mode}
+function zc(i,t,j){if(!mode)return'';if(mode.ty==='trib'&&i===0&&t==='m')return mode.sel.includes(j)?' sel':(P[0].mz[j]?' tg':'');
+ if(mode.ty==='tgt'&&mode.p===i&&t==='m'&&P[i].mz[j]&&mode.ok(P[i].mz[j]))return' tg';if(mode.ty==='atk'&&i===0&&t==='m'&&j===mode.j)return' sel';return''}
+function need(c){return c.lv>=7?2:c.lv>=5?1:0}
+const cnt=a=>a.filter(Boolean).length,free=a=>a.indexOf(null);
+function canPlay(c){const p=P[0];if(c.k==='m')return!nd&&cnt(p.mz)>=need(c)&&(need(c)>0||free(p.mz)>=0);if(c.k==='t')return free(p.sz)>=0;return canCast(0,c)||free(p.sz)>=0}
+function canCast(i,c){const o=P[1-i];if(c.e==='bolt')return cnt(o.mz)>0;if(c.e==='up')return P[i].mz.some(m=>m&&m.face);if(c.e==='storm')return cnt(o.sz)>0;if(c.e==='draw')return P[i].deck.length>=(c.v||2);return true}
+function sheet(c,title,body,opts){return new Promise(res=>{$('sheet').innerHTML=`<div class="sh">${c?`<div class="big">${cardHTML(c,false,true)}</div>`:''}<div><h2>${esc(title)}</h2><p>${esc(body)}</p>${c&&c.k==='m'?`<p>레벨 ${c.lv} · 공격력 ${atk(c)} · 수비력 ${c.d}</p>`:''}</div></div><div class="opts">${opts.map((o,i)=>`<button class="btn${o.alt?' alt':''}" data-o="${i}">${esc(o.l)}</button>`).join('')}</div>`;
+ $('ov').hidden=false;$('sheet').onclick=e=>{const b=e.target.closest('[data-o]');if(b){$('ov').hidden=true;res(opts[+b.dataset.o].v)}};$('ov').onclick=e=>{if(e.target.id==='ov'){$('ov').hidden=true;res(null)}}})}
+function draw(i,n=1){for(let k=0;k<n;k++){const p=P[i];if(!p.deck.length){finish(1-i,(i?'CPU':'내')+' 덱이 바닥났습니다');return false}p.hand.push(p.deck.pop())}return true}
+function kill(i,j){const c=P[i].mz[j];if(!c)return;P[i].mz[j]=null;c.bo=0;c.face=true;c.pos='atk';P[i].gy.push(c)}
+function dmg(i,v){if(v<=0)return;P[i].lp-=v;if(P[i].lp<=0)finish(1-i,(i?'CPU':'내')+' LP가 0이 되었습니다')}
+function finish(w,why){if(over)return;over=true;render();$('endt').textContent=w===0?'승리!':'패배…';$('endp').textContent=why;$('end').hidden=false}
+function summon(i,hIdx,trib,pos){const p=P[i],c=p.hand.splice(hIdx,1)[0];trib.forEach(j=>kill(i,j));const z=free(p.mz);
+ c.pos=pos;c.face=pos==='atk';c.st=T;c.atkd=false;c.pc=false;p.mz[z]=c;nd=true;
+ log(`${i?'CPU':'나'}: ${pos==='atk'?c.n+' 소환':'몬스터 1장 세트'}${trib.length?` (제물 ${trib.length})`:''}`)}
+function cast(i,c,tj){const o=1-i,who=i?'CPU':'나';log(`${who}: ${c.n} 발동`);
+ if(c.e==='heal')P[i].lp+=c.v||1000;if(c.e==='fire')dmg(o,c.v||800);if(c.e==='draw')draw(i,c.v||2);
+ if(c.e==='bolt'){log(`${P[o].mz[tj].n} 파괴`);P[o].mz[tj].face=true;kill(o,tj)}
+ if(c.e==='up')P[i].mz[tj].bo+=c.v||700;
+ if(c.e==='storm'){P[o].sz.forEach((s,j)=>{if(s){P[o].gy.push(s);P[o].sz[j]=null}})}
+ P[i].gy.push(c)}
+function setST(i,hIdx){const p=P[i],c=p.hand.splice(hIdx,1)[0];c.face=false;c.setT=T;p.sz[free(p.sz)]=c;log(`${i?'CPU':'나'}: 마법·함정 1장 세트`)}
+async function attack(i,aj,tj){const A=P[i].mz[aj],o=1-i,D=tj>=0?P[o].mz[tj]:null;A.atkd=true;
+ log(`${i?'CPU':'나'}: ${A.n} → ${D?(D.face?D.n:'뒷면 몬스터'):'직접 공격'}`);render();await wait(450);
+ const traps=P[o].sz.map((s,j)=>({s,j})).filter(x=>x.s&&x.s.k==='t'&&x.s.setT<T);
+ if(traps.length){let pick=null;
+  if(o===0){pick=await sheet(A,'함정을 발동할까요?',`${A.n}(공격력 ${atk(A)})이 공격해 옵니다.`,[...traps.map(x=>({l:x.s.n+' 발동',v:x})),{l:'발동하지 않음',v:null,alt:1}])}
+  else if(atk(A)>=1500||!D)pick=traps.find(x=>x.s.e==='mirror')||traps[0];
+  if(pick){P[o].sz[pick.j]=null;P[o].gy.push(pick.s);log(`${o?'CPU':'나'}: 함정 ${pick.s.n} 발동!`);
+   if(pick.s.e==='mirror'){kill(i,aj);log(`${A.n} 파괴`)}else{P[i].mz.forEach(m=>m&&(m.atkd=true));log('배틀 종료')}
+   render();await wait(500);return}}
+ if(!D){dmg(o,atk(A));render();return}
+ if(!D.face){D.face=true;log(`뒷면 몬스터는 ${D.n}`);render();await wait(400)}
+ const a=atk(A);if(D.pos==='atk'){const d=atk(D);
+  if(a>d){kill(o,tj);dmg(o,a-d)}else if(a<d){kill(i,aj);dmg(i,d-a)}else{kill(o,tj);kill(i,aj)}}
+ else{if(a>D.d)kill(o,tj);else if(a<D.d)dmg(i,D.d-a)}
+ render();await wait(350)}
+async function startTurn(){if(over)return;T++;cur=T%2?0:1;nd=false;phase='main';mode=null;
+ P[cur].mz.forEach(m=>m&&(m.atkd=false,m.pc=false));
+ if(T>1&&!draw(cur))return;log(`${cur?'CPU':'나'}의 턴`);render();if(cur===1)await ai()}
+async function endTurn(){phase='end';render();P.forEach(p=>p.mz.forEach(m=>m&&(m.bo=0)));await wait(300);startTurn()}
+// ---- CPU ----
+async function ai(){busy=true;render();await wait(700);const me=P[1],op=P[0];
+ const oppMax=()=>Math.max(0,...op.mz.filter(m=>m&&m.face&&m.pos==='atk').map(atk));
+ for(let k=me.hand.length-1;k>=0&&!over;k--){const c=me.hand[k];if(c.k!=='s'||!canCast(1,c))continue;
+  let tj=-1;if(c.e==='heal'&&me.lp>4500)continue;if(c.e==='up')continue;
+  if(c.e==='bolt'){let best=-1;op.mz.forEach((m,j)=>{if(m&&(best<0||(m.face?atk(m):1500)>(op.mz[best].face?atk(op.mz[best]):1500)))best=j});tj=best}
+  me.hand.splice(k,1);cast(1,c,tj);render();await wait(650)}
+ if(over)return;
+ let bi=-1,bt=[];me.hand.forEach((c,k)=>{if(c.k!=='m')return;const n=need(c);const mine=me.mz.map((m,j)=>({m,j})).filter(x=>x.m).sort((x,y)=>x.m.a-y.m.a);
+  if(mine.length<n||(!n&&free(me.mz)<0))return;const tr=mine.slice(0,n);if(n&&tr.some(x=>x.m.a>=c.a-300))return;
+  if(bi<0||c.a>me.hand[bi].a){bi=k;bt=tr.map(x=>x.j)}});
+ if(bi>=0){const c=me.hand[bi];summon(1,bi,bt,c.a>=oppMax()||c.a>=c.d?'atk':'def');render();await wait(650)}
+ me.mz.forEach(m=>{if(m&&!m.face&&m.st<T&&m.a>oppMax()){m.face=true;m.pos='atk';m.pc=true;log(`CPU: ${m.n} 반전 소환`)}});
+ for(let k=me.hand.length-1;k>=0;k--){const c=me.hand[k];if(c.k!=='m'&&c.e!=='up'&&free(me.sz)>=0){setST(1,k)}}
+ render();await wait(500);
+ if(T>1&&!over){phase='battle';render();await wait(500);
+  const up=me.hand.findIndex(c=>c.e==='up'),att=me.mz.map((m,j)=>({m,j})).filter(x=>x.m&&x.m.face&&x.m.pos==='atk').sort((x,y)=>atk(y.m)-atk(x.m));
+  if(up>=0&&att.length&&cnt(op.mz)){cast(1,me.hand.splice(up,1)[0],att[0].j);render();await wait(500)}
+  for(const {j} of att){const A=me.mz[j];if(over||!A||A.atkd)continue;
+   if(!cnt(op.mz)){await attack(1,j,-1);continue}
+   let best=-1,bv=-1;op.mz.forEach((m,k)=>{if(!m)return;const v=m.face?(m.pos==='atk'?atk(m):m.d):1500;if(atk(A)>v&&v>bv){bv=v;best=k}});
+   if(best>=0)await attack(1,j,best)}}
+ busy=false;if(!over)await endTurn()}
+// ---- 플레이어 ----
+$('hand').onclick=async e=>{const b=e.target.closest('[data-h]');if(!b||busy||mode)return;const k=+b.dataset.h,c=P[0].hand[k];
+ const my=cur===0&&phase==='main',o=[];
+ if(my&&c.k==='m'&&canPlay(c)){o.push({l:'공격 표시로 소환',v:'atk'},{l:'수비 표시로 세트',v:'def'})}
+ if(my&&c.k==='s'&&canCast(0,c))o.push({l:'발동',v:'cast'});
+ if(my&&c.k!=='m'&&free(P[0].sz)>=0)o.push({l:'세트',v:'set'});
+ o.push({l:'닫기',v:null,alt:1});
+ const why=!my?'':c.k==='m'&&!canPlay(c)?(nd?' 이번 턴은 이미 일반 소환했어요.':` 제물이 ${need(c)}장 필요해요.`):'';
+ const v=await sheet(c,c.n,c.tx+why,o);if(!v)return;
+ if(v==='set'){setST(0,k);return render()}
+ if(v==='cast')return useSpell(c,()=>P[0].hand.splice(P[0].hand.indexOf(c),1));
+ if(need(c)){mode={ty:'trib',k,c,pos:v,sel:[]};log(`제물로 바칠 몬스터 ${need(c)}장을 고르세요`);return render()}
+ summon(0,k,[],v);render()};
+function useSpell(c,remove){if(c.e==='bolt'||c.e==='up'){const p=c.e==='bolt'?1:0;
+  mode={ty:'tgt',p,ok:m=>p===1||m.face,go:j=>{remove();cast(0,c,j)}};log(c.e==='bolt'?'파괴할 상대 몬스터를 고르세요':'강화할 내 몬스터를 고르세요');return render()}
+ remove();cast(0,c,-1);render()}
+$('mat').onclick=async e=>{const z=e.target.closest('.z');if(!z||busy||cur!==0||over)return;const i=+z.dataset.p,t=z.dataset.t,j=+z.dataset.j,c=(t==='m'?P[i].mz:P[i].sz)[j];
+ if(mode){if(mode.ty==='trib'&&i===0&&t==='m'&&c){const s=mode.sel;s.includes(j)?s.splice(s.indexOf(j),1):s.push(j);
+   if(s.length===need(mode.c)){const m=mode;mode=null;summon(0,P[0].hand.indexOf(m.c),m.sel,m.pos)}return render()}
+  if(mode.ty==='tgt'&&i===mode.p&&t==='m'&&c&&mode.ok(c)){const m=mode;mode=null;m.go(j);return render()}
+  if(mode.ty==='atk'&&i===1&&t==='m'&&c){const m=mode;mode=null;busy=true;render();await attack(0,m.j,j);busy=false;return render()}
+  return}
+ if(!c)return;if(i===1){if(c.face)sheet(c,c.n,c.tx,[{l:'닫기',v:null,alt:1}]);return}
+ const o=[];
+ if(t==='s'&&c.k==='s'&&phase==='main'&&canCast(0,c))o.push({l:'발동',v:'cast'});
+ if(t==='m'&&phase==='main'&&c.st<T&&!c.pc&&!c.atkd){if(!c.face)o.push({l:'반전 소환',v:'flip'});else o.push({l:c.pos==='atk'?'수비 표시로 변경':'공격 표시로 변경',v:'pos'})}
+ if(t==='m'&&phase==='battle'&&c.face&&c.pos==='atk'&&!c.atkd){if(cnt(P[1].mz))o.push({l:'공격 대상 고르기',v:'atk'});else o.push({l:'직접 공격',v:'direct'})}
+ o.push({l:'닫기',v:null,alt:1});
+ const v=await sheet(c,c.n,c.tx+(t==='s'&&c.k==='t'?' 상대가 공격할 때 발동 여부를 물어봐요.':''),o);
+ if(v==='cast')return useSpell(c,()=>{P[0].sz[j]=null});
+ if(v==='flip'){c.face=true;c.pos='atk';c.pc=true;log(`나: ${c.n} 반전 소환`)}
+ if(v==='pos'){c.pos=c.pos==='atk'?'def':'atk';c.pc=true}
+ if(v==='atk'){mode={ty:'atk',j};log('공격할 상대 몬스터를 고르세요')}
+ if(v==='direct'){busy=true;render();await attack(0,j,-1);busy=false}
+ render()};
+$('next').onclick=()=>{if(busy||cur!==0||mode)return;if(phase==='main'&&T>1){phase='battle';log('배틀 페이즈: 공격할 내 몬스터를 누르세요');render()}else endTurn()};
+$('cancel').onclick=()=>{mode=null;$('hint').textContent='';render()};
+function init(){U=0;T=0;over=false;busy=false;mode=null;$('log').innerHTML='';$('end').hidden=true;
+ P=[0,1].map(()=>({lp:8000,deck:deck(),hand:[],mz:[null,null,null],sz:[null,null,null],gy:[]}));draw(0,5);draw(1,5);startTurn()}
+$('again').onclick=init;
+function load(j){const ok=new Set(['m','s','t']),E=new Set(['heal','fire','bolt','draw','up','storm','mirror','clock']),cards={},deck={};
+ for(const[k,c]of Object.entries(j.cards||{})){if(!c||!ok.has(c.k)||!c.n)continue;if(c.k==='m'&&!(c.lv>=1&&c.a>=0&&c.d>=0))continue;if(c.k!=='m'&&!E.has(c.e))continue;
+  cards[k]={...c,at:COL[c.at]?c.at:'earth',lv:+c.lv||0,a:+c.a||0,d:+c.d||0,v:c.v==null?undefined:+c.v}}
+ for(const[k,n]of Object.entries(j.deck||{}))if(cards[k]&&n>0)deck[k]=Math.min(+n|0,40);
+ if(Object.values(deck).reduce((x,y)=>x+y,0)<10)throw new Error('덱이 10장보다 적어요');DB=cards;LIST=deck}
+$('hint').textContent='카드 불러오는 중…';
+fetch('cards.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(load)
+ .catch(err=>{load(DEF);console.warn('cards.json 대신 기본 카드 사용:',err)}).finally(()=>{init();$('hint').textContent=`카드 ${Object.keys(DB).length}종 · 덱 ${Object.values(LIST).reduce((x,y)=>x+y,0)}장`})
+}
+</script>
+</body></html>
